@@ -2,6 +2,7 @@ using System.Reflection;
 using AegisRate.Api.Middleware;
 using AegisRate.Api.Options;
 using AegisRate.Application;
+using AegisRate.Application.Options;
 using AegisRate.Infrastructure;
 using Microsoft.OpenApi.Models;
 
@@ -30,6 +31,8 @@ else
 // Configuration options
 builder.Services.Configure<SwaggerOptions>(
     builder.Configuration.GetSection(SwaggerOptions.SectionName));
+builder.Services.Configure<RateLimitingOptions>(
+    builder.Configuration.GetSection(RateLimitingOptions.SectionName));
 
 // Clean Architecture layers
 builder.Services.AddApplication();
@@ -82,6 +85,8 @@ if (app.Environment.IsDevelopment() || swaggerOptions.Enabled)
 app.UseHttpsRedirection();
 
 app.UseAuthorization();
+
+app.UseMiddleware<RateLimitingMiddleware>();
 
 app.MapControllers();
 

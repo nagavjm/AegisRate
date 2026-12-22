@@ -60,6 +60,13 @@ Located at `src/AegisRate.Infrastructure/RateLimiting/Scripts/sliding_window_cou
 - **Cluster Safety:** Keys use a Redis hash tag `{ruleName:partitionKey}` so both current and previous window keys map to the same hash slot on Redis Cluster / Azure Managed Redis.
 - **TTL Hygiene:** Current window keys receive `PEXPIRE = 2 * windowMs + 5s buffer` so previous window data remains available while keys never leak indefinitely.
 
+## Phase 3: Distributed Rate Limiting Middleware & Strategies
+
+- **Six Configurable Strategies (`RateLimitingOptions`, `RateLimitPolicyResolver`):** Global (`10,000/min`), Per IP (`100/min`), Per User (`200/min`), Per API Key (`500/min`, SHA-256 hashed before keying), Per Tenant (`1,000/min`), and Per Endpoint overrides (e.g., `POST /api/login`: `5/min`).
+- **Trusted Proxy IP Resolution:** `X-Forwarded-For` is honored only when the immediate remote peer IP is in `RateLimiting:TrustedProxies`.
+- **Standard Headers & Responses:** Emits `RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Reset`, and `RateLimit-Policy` using the tightest applicable policy. Returns HTTP `429 Too Many Requests` (`ProblemDetails`) with `Retry-After` on rejection.
+- **Redis Failure Mode:** Configurable `FailOpen` (allow through, prioritize availability) or `FailClosed` (HTTP `503 Service Unavailable`, prioritize strict protection).
+
 ## Planned Architecture (Subsequent Phases)
 
 In upcoming phases, the following components will be added incrementally with dedicated Git commits:

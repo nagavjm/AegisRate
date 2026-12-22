@@ -8,17 +8,11 @@ An industry-standard **Distributed Rate Limiting** and **Distributed Caching** l
 
 ## Project Status
 
-**Current Phase:** Initial Infrastructure Setup (Phase 1)
+**Current Phase:** Phase 2 — Sliding Window Counter & Redis Lua Scripts (uncommitted in working tree)
 
-- Clean Architecture solution (`AegisRate.sln`) with 5 projects
-- ASP.NET Core Web API (.NET 8) with Controller-based architecture
-- OpenAPI / Swagger UI (Swashbuckle) with XML documentation
-- Dependency Injection across Clean Architecture layers
-- Environment-based configuration (`appsettings.json`, `appsettings.Development.json`)
-- Structured logging
-- Centralized exception handling middleware (`ProblemDetails`)
-- Local Redis connection configuration & `StackExchange.Redis` infrastructure registration
-- No business endpoints or Sliding Window Counter / caching logic implemented yet
+- Phase 1: Clean Architecture solution (`AegisRate.sln`), Swagger UI, structured logging, centralized exception handling, Redis connectivity infrastructure
+- Phase 2: Sliding Window Counter domain model & calculator, embedded atomic Redis Lua script, `RedisSlidingWindowRateLimiter` with cluster hash-tag keys, and unit tests
+- No business endpoints or rate limiting middleware implemented yet
 
 ---
 
@@ -126,8 +120,8 @@ Redis settings are configured under the `Redis` section in `src/AegisRate.Api/ap
 
 | Phase | Description | Status |
 |-------|-------------|--------|
-| 1 | Initial infrastructure & Clean Architecture setup | Completed |
-| 2 | Sliding Window Counter & Redis Lua scripts | Planned |
+| 1 | Initial infrastructure & Clean Architecture setup | Completed (pushed: `ba0521f`) |
+| 2 | Sliding Window Counter & Redis Lua scripts | Completed (uncommitted) |
 | 3 | Distributed rate limiting middleware & strategies | Planned |
 | 4 | Distributed caching patterns & origin provider | Planned |
 | 5 | Four business API endpoints & Swagger docs | Planned |

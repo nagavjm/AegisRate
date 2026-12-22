@@ -1,5 +1,6 @@
 using AegisRate.Application.Abstractions;
 using AegisRate.Infrastructure.Options;
+using AegisRate.Infrastructure.RateLimiting;
 using AegisRate.Infrastructure.Redis;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -27,8 +28,10 @@ public static class DependencyInjection
             .ValidateDataAnnotations()
             .ValidateOnStart();
 
+        services.AddSingleton(TimeProvider.System);
         services.AddSingleton<IRedisConnectionProvider, RedisConnectionProvider>();
         services.AddSingleton<IRedisConnectivityChecker>(sp => sp.GetRequiredService<IRedisConnectionProvider>());
+        services.AddSingleton<ISlidingWindowRateLimiter, RedisSlidingWindowRateLimiter>();
 
         return services;
     }

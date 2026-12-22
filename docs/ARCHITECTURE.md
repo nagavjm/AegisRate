@@ -31,6 +31,35 @@ Dependencies always point inward toward `AegisRate.Domain`:
 5. **No Database Rule**
    - No SQL/NoSQL database packages (EF Core, Dapper, etc.) are included. Redis is the sole external data store.
 
+## Phase 2: Sliding Window Counter & Atomic Redis Lua Script
+
+### Algorithm Formula
+
+For a fixed window duration $W$, elapsed time $E$ within the current window, previous window count $C_{\text{prev}}$, and current window count $C_{\text{curr}}$:
+
+$$\text{weight} = \text{clamp}\left(\frac{W - E}{W},\ 0,\ 1\right)$$
+
+$$\text{weightedCount} = C_{\text{curr}} + C_{\text{prev}} \times \text{weight}$$
+
+A request is allowed if $\text{weightedCount} + 1 \le \text{limit}$ (with a `1e-9` floating-point tolerance). Rejected requests do **not** increment the current window counter.
+
+### Algorithm Comparison
+
+| Algorithm | Memory Cost | Boundary Burst Protection | Notes |
+|-----------|-------------|---------------------------|-------|
+| Fixed Window | Low (1 counter) | Weak (up to 2x burst at boundary) | Simplest but allows spikes across edges |
+| Sliding Window Log | High (1 timestamp/req) | Exact | Expensive under high throughput |
+| **Sliding Window Counter (AegisRate)** | **Low (2 counters)** | **Strong (weighted overlap)** | **Best balance of accuracy, memory, and speed** |
+| Token Bucket | Low | Allows controlled bursts | Great for traffic shaping |
+| Leaky Bucket | Low–Medium | Smooth constant outflow | Ideal for strict pacing |
+
+### Atomic Redis Lua Script
+
+Located at `src/AegisRate.Infrastructure/RateLimiting/Scripts/sliding_window_counter.lua` and embedded into `AegisRate.Infrastructure`. Executing `GET` (previous & current), weighted calculation, conditional `INCR`, and `PEXPIRE` inside a single Lua script guarantees atomicity across multiple API instances with no race conditions.
+
+- **Cluster Safety:** Keys use a Redis hash tag `{ruleName:partitionKey}` so both current and previous window keys map to the same hash slot on Redis Cluster / Azure Managed Redis.
+- **TTL Hygiene:** Current window keys receive `PEXPIRE = 2 * windowMs + 5s buffer` so previous window data remains available while keys never leak indefinitely.
+
 ## Planned Architecture (Subsequent Phases)
 
 In upcoming phases, the following components will be added incrementally with dedicated Git commits:

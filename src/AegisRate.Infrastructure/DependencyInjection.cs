@@ -1,4 +1,6 @@
 using AegisRate.Application.Abstractions;
+using AegisRate.Application.Options;
+using AegisRate.Infrastructure.Caching;
 using AegisRate.Infrastructure.Options;
 using AegisRate.Infrastructure.RateLimiting;
 using AegisRate.Infrastructure.Redis;
@@ -13,7 +15,7 @@ namespace AegisRate.Infrastructure;
 public static class DependencyInjection
 {
     /// <summary>
-    /// Registers Infrastructure layer services including Redis connectivity configuration.
+    /// Registers Infrastructure layer services including Redis connectivity, rate limiting, and distributed caching.
     /// </summary>
     /// <param name="services">The service collection.</param>
     /// <param name="configuration">Application configuration.</param>
@@ -28,10 +30,19 @@ public static class DependencyInjection
             .ValidateDataAnnotations()
             .ValidateOnStart();
 
+        services
+            .AddOptions<CachingOptions>()
+            .Bind(configuration.GetSection(CachingOptions.SectionName));
+
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton<IRedisConnectionProvider, RedisConnectionProvider>();
         services.AddSingleton<IRedisConnectivityChecker>(sp => sp.GetRequiredService<IRedisConnectionProvider>());
         services.AddSingleton<ISlidingWindowRateLimiter, RedisSlidingWindowRateLimiter>();
+
+        // Simulated in-memory origin store (non-persistent; not shared across multiple API instances).
+        services.AddSingleton<IOriginResourceProvider, InMemoryOriginResourceProvider>();
+        services.AddSingleton<IDistributedCacheService, RedisDistributedCacheService>();
+        services.AddSingleton<IRedisDataStructuresDemo, RedisDataStructuresDemoService>();
 
         return services;
     }

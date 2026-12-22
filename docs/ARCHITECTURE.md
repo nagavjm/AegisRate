@@ -67,6 +67,16 @@ Located at `src/AegisRate.Infrastructure/RateLimiting/Scripts/sliding_window_cou
 - **Standard Headers & Responses:** Emits `RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Reset`, and `RateLimit-Policy` using the tightest applicable policy. Returns HTTP `429 Too Many Requests` (`ProblemDetails`) with `Retry-After` on rejection.
 - **Redis Failure Mode:** Configurable `FailOpen` (allow through, prioritize availability) or `FailClosed` (HTTP `503 Service Unavailable`, prioritize strict protection).
 
+## Phase 4: Distributed Caching Patterns & Origin Provider
+
+- **No Database:** `InMemoryOriginResourceProvider` is a thread-safe `ConcurrentDictionary` seeded with sample records (`res-1`, `res-2`, `res-3`). It is **not persistent** across restarts and **not shared** between multiple API instances.
+- **Cache-Aside & Write-Through:** `RedisDistributedCacheService` checks Redis first on reads (populating on miss with TTL) and writes to origin + Redis together on updates.
+- **Cache Penetration Defense:** Negative caching stores sentinel `__AEGISRATE_NULL__` with a shorter configurable TTL (`NegativeCacheTtlSeconds`) when origin returns `null`.
+- **Cache Stampede Protection:** Acquires a per-key Redis distributed lock (`SET key token NX PX ttlMs`), double-checks the cache, and releases via a token-checked Lua script. Waiters poll briefly with configurable backoff.
+- **Cache Avalanche Defense:** Adds randomized jitter (`0..MaxJitterSeconds`) to base TTLs to avoid synchronized expirations.
+- **Targeted Invalidation:** `InvalidateResourceAsync` deletes only the exact resource key.
+- **Redis Data Structures Demo:** `RedisDataStructuresDemoService` exercises **String**, **Hash**, **List**, **Set**, and **Sorted Set** with TTLs.
+
 ## Planned Architecture (Subsequent Phases)
 
 In upcoming phases, the following components will be added incrementally with dedicated Git commits:

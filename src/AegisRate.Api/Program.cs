@@ -1,6 +1,7 @@
 using System.Reflection;
 using AegisRate.Api.Middleware;
 using AegisRate.Api.Options;
+using AegisRate.Api.Swagger;
 using AegisRate.Application;
 using AegisRate.Application.Options;
 using AegisRate.Infrastructure;
@@ -55,6 +56,26 @@ builder.Services.AddSwaggerGen(options =>
         Version = "v1",
         Description = "Distributed Rate Limiting and Distributed Caching API built with ASP.NET Core (.NET 8) and Redis."
     });
+
+    options.AddSecurityDefinition("ApiKey", new OpenApiSecurityScheme
+    {
+        Description = "API Key authentication via X-Api-Key header for Per-API-Key rate limiting.",
+        Name = "X-Api-Key",
+        In = ParameterLocation.Header,
+        Type = SecuritySchemeType.ApiKey
+    });
+
+    options.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
+    {
+        Description = "JWT Bearer token used for Per-User and Per-Tenant rate limit identification.",
+        Name = "Authorization",
+        In = ParameterLocation.Header,
+        Type = SecuritySchemeType.Http,
+        Scheme = "bearer",
+        BearerFormat = "JWT"
+    });
+
+    options.OperationFilter<RateLimitHeadersOperationFilter>();
 
     var xmlFile = $"{Assembly.GetExecutingAssembly().GetName().Name}.xml";
     var xmlPath = Path.Combine(AppContext.BaseDirectory, xmlFile);

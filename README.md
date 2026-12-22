@@ -8,13 +8,13 @@ An industry-standard **Distributed Rate Limiting** and **Distributed Caching** l
 
 ## Project Status
 
-**Current Phase:** Phase 4 — Distributed Caching Patterns & Origin Provider (uncommitted in working tree)
+**Current Phase:** Phase 5 — Four Business API Endpoints & Swagger Documentation (uncommitted in working tree)
 
 - Phase 1: Clean Architecture solution (`AegisRate.sln`), Swagger UI, structured logging, centralized exception handling, Redis connectivity infrastructure
 - Phase 2: Sliding Window Counter domain model & calculator, embedded atomic Redis Lua script, `RedisSlidingWindowRateLimiter` with cluster hash-tag keys, and unit tests
 - Phase 3: Configurable strategies (Global, Per IP, Per User, Per API Key, Per Tenant, Per Endpoint), trusted proxy IP resolution, hashed API keys, `RateLimit-*` / `Retry-After` headers, HTTP `429 ProblemDetails`, and Fail-Open / Fail-Closed handling
 - Phase 4: Simulated in-memory origin provider (non-persistent, not shared across instances), Cache-Aside, Write-Through, Negative Caching, TTL jitter, Cache Stampede protection (distributed lock + Lua release), targeted invalidation, and Redis String/Hash/List/Set/Sorted Set demo service
-- No business endpoints implemented yet
+- Phase 5: Exactly four business API endpoints (`GET /api/resources/{id}`, `PUT /api/resources/{id}`, `DELETE /api/cache/{id}`, `POST /api/demo/scenarios/{scenario}`) and enhanced Swagger/OpenAPI docs (JWT Bearer, API Key, and `RateLimit-*`/`Retry-After` headers)
 
 ---
 
@@ -125,8 +125,8 @@ Redis settings are configured under the `Redis` section in `src/AegisRate.Api/ap
 | 1 | Initial infrastructure & Clean Architecture setup | Completed (pushed: `ba0521f`) |
 | 2 | Sliding Window Counter & Redis Lua scripts | Completed (uncommitted) |
 | 3 | Distributed rate limiting middleware & strategies | Completed |
-| 4 | Distributed caching patterns & origin provider | Completed (uncommitted) |
-| 5 | Four business API endpoints & Swagger docs | Planned |
+| 4 | Distributed caching patterns & origin provider | Completed |
+| 5 | Four business API endpoints & Swagger docs | Completed (uncommitted) |
 | 6 | Redis failure handling & resilience | Planned |
 | 7 | Tests (xUnit + concurrency + k6) | Planned |
 | 8 | Azure deployment, Key Vault, App Insights & docs | Planned |

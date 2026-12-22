@@ -77,6 +77,19 @@ Located at `src/AegisRate.Infrastructure/RateLimiting/Scripts/sliding_window_cou
 - **Targeted Invalidation:** `InvalidateResourceAsync` deletes only the exact resource key.
 - **Redis Data Structures Demo:** `RedisDataStructuresDemoService` exercises **String**, **Hash**, **List**, **Set**, and **Sorted Set** with TTLs.
 
+## Phase 5: Four Business API Endpoints & Swagger Documentation
+
+Exactly four business endpoints are exposed across three thin controllers:
+
+| Method & Route | Controller | Purpose |
+|----------------|------------|---------|
+| `GET /api/resources/{id}` | `ResourcesController` | Cache-Aside read with TTL, `X-Cache` header, and negative caching |
+| `PUT /api/resources/{id}` | `ResourcesController` | Write-Through update to simulated origin and Redis |
+| `DELETE /api/cache/{id}` | `CacheController` | Targeted cache invalidation for a single resource key |
+| `POST /api/demo/scenarios/{scenario}` | `DemoScenariosController` | Interactive demos: `cache-aside`, `write-through`, `cache-stampede`, `cache-penetration`, `cache-avalanche` |
+
+Swagger/OpenAPI documents XML comments, request/response DTOs, status codes, `ApiKey` (`X-Api-Key`) and `Bearer` (JWT) security schemes, and `RateLimit-*` / `Retry-After` response headers via `RateLimitHeadersOperationFilter`.
+
 ## Planned Architecture (Subsequent Phases)
 
 In upcoming phases, the following components will be added incrementally with dedicated Git commits:

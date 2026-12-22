@@ -1,6 +1,7 @@
 using AegisRate.Application.Abstractions;
 using AegisRate.Application.Options;
 using AegisRate.Infrastructure.Caching;
+using AegisRate.Infrastructure.Monitoring;
 using AegisRate.Infrastructure.Options;
 using AegisRate.Infrastructure.RateLimiting;
 using AegisRate.Infrastructure.Redis;
@@ -40,6 +41,7 @@ public static class DependencyInjection
             .Bind(configuration.GetSection(ResilienceOptions.SectionName));
 
         services.AddSingleton(TimeProvider.System);
+        services.AddSingleton<IAegisRateMetrics, AegisRateMetrics>();
         services.AddSingleton<IRedisResiliencePolicy, RedisResiliencePolicy>();
         services.AddSingleton<IRedisConnectionProvider, RedisConnectionProvider>();
         services.AddSingleton<IRedisConnectivityChecker>(sp => sp.GetRequiredService<IRedisConnectionProvider>());

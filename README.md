@@ -8,7 +8,7 @@ An industry-standard **Distributed Rate Limiting** and **Distributed Caching** l
 
 ## Project Status
 
-**Current Phase:** Phase 7 — Concurrency, Integration & k6 Load Tests (uncommitted in working tree)
+**Current Phase:** Phase 8 — Azure Deployment, Kubernetes, Monitoring & Final Docs (uncommitted in working tree)
 
 - Phase 1: Clean Architecture solution (`AegisRate.sln`), Swagger UI, structured logging, centralized exception handling, Redis connectivity infrastructure
 - Phase 2: Sliding Window Counter domain model & calculator, embedded atomic Redis Lua script, `RedisSlidingWindowRateLimiter` with cluster hash-tag keys, and unit tests
@@ -17,6 +17,7 @@ An industry-standard **Distributed Rate Limiting** and **Distributed Caching** l
 - Phase 5: Exactly four business API endpoints (`GET /api/resources/{id}`, `PUT /api/resources/{id}`, `DELETE /api/cache/{id}`, `POST /api/demo/scenarios/{scenario}`) and enhanced Swagger/OpenAPI docs (JWT Bearer, API Key, and `RateLimit-*`/`Retry-After` headers)
 - Phase 6: `RedisResiliencePolicy` (per-attempt timeout, bounded exponential backoff retries, `Closed`/`Open`/`HalfOpen` circuit breaker, `RedisCircuitOpenException`, caller `CancellationToken` propagation) and graceful cache degradation to origin
 - Phase 7: Concurrency & multi-instance simulation tests, opt-in real Redis integration tests (`AEGISRATE_RUN_REDIS_TESTS=true`), and k6 load testing scripts (`load-tests/`)
+- Phase 8: `IAegisRateMetrics` / `AegisRateMetrics` (`System.Diagnostics.Metrics`), `appsettings.Production.json`, Azure Bicep template (`infra/main.bicep`), `Dockerfile`, Kubernetes manifests (`k8s/`), and [Azure Deployment Guide](docs/AZURE_DEPLOYMENT.md)
 
 ---
 
@@ -130,5 +131,5 @@ Redis settings are configured under the `Redis` section in `src/AegisRate.Api/ap
 | 4 | Distributed caching patterns & origin provider | Completed |
 | 5 | Four business API endpoints & Swagger docs | Completed |
 | 6 | Redis failure handling & resilience | Completed |
-| 7 | Tests (xUnit + concurrency + k6) | Completed (uncommitted) |
-| 8 | Azure deployment, Key Vault, App Insights & docs | Planned |
+| 7 | Tests (xUnit + concurrency + k6) | Completed |
+| 8 | Azure deployment, Kubernetes, App Insights & docs | Completed (uncommitted) |

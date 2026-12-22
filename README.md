@@ -1,0 +1,136 @@
+# AegisRate
+
+An industry-standard **Distributed Rate Limiting** and **Distributed Caching** learning application built with **ASP.NET Core Web API (.NET 8)** and **Azure Managed Redis** (with Local Redis for development).
+
+> **Note:** No relational or NoSQL database is used. Redis is the only external data storage service. A simulated in-memory origin data provider will be used for resource demonstrations in a later phase (not persistent and not shared across multiple API instances).
+
+---
+
+## Project Status
+
+**Current Phase:** Initial Infrastructure Setup (Phase 1)
+
+- Clean Architecture solution (`AegisRate.sln`) with 5 projects
+- ASP.NET Core Web API (.NET 8) with Controller-based architecture
+- OpenAPI / Swagger UI (Swashbuckle) with XML documentation
+- Dependency Injection across Clean Architecture layers
+- Environment-based configuration (`appsettings.json`, `appsettings.Development.json`)
+- Structured logging
+- Centralized exception handling middleware (`ProblemDetails`)
+- Local Redis connection configuration & `StackExchange.Redis` infrastructure registration
+- No business endpoints or Sliding Window Counter / caching logic implemented yet
+
+---
+
+## Solution Structure
+
+```text
+AegisRate/
+├── AegisRate.sln
+├── README.md
+├── .gitignore
+├── docs/
+│   └── ARCHITECTURE.md
+├── src/
+│   ├── AegisRate.Domain/          # Core domain layer (no external project dependencies)
+│   ├── AegisRate.Application/     # Application layer (references Domain)
+│   ├── AegisRate.Infrastructure/  # Redis connectivity & external services (references Application, Domain)
+│   └── AegisRate.Api/             # ASP.NET Core Web API host (references Application, Infrastructure)
+└── tests/
+    └── AegisRate.Tests/           # xUnit unit, integration, and concurrency tests
+```
+
+---
+
+## Architecture Overview
+
+```mermaid
+flowchart TD
+    Api["AegisRate.Api\n(Controllers, Middleware, Swagger, DI Host)"]
+    App["AegisRate.Application\n(Abstractions, Interfaces, Use Cases)"]
+    Infra["AegisRate.Infrastructure\n(Redis Connection, Logging, Providers)"]
+    Domain["AegisRate.Domain\n(Entities, Value Objects, Rules)"]
+    Tests["AegisRate.Tests\n(xUnit Tests)"]
+
+    Api --> App
+    Api --> Infra
+    Infra --> App
+    Infra --> Domain
+    App --> Domain
+    Tests --> Api
+    Tests --> App
+    Tests --> Infra
+    Tests --> Domain
+```
+
+---
+
+## Planned Features (Subsequent Phases)
+
+1. **Distributed Rate Limiting (Sliding Window Counter)**
+   - Atomic Redis Lua scripts for previous/current window counter weighting
+   - Strategies: Per IP, Per User, Per API Key, Per Tenant, Per Endpoint, Global
+   - HTTP `429 Too Many Requests`, `Retry-After`, and `RateLimit-*` response headers
+2. **Distributed Caching Patterns**
+   - Cache-Aside, Write-Through, TTL & TTL randomization, Targeted invalidation
+   - Negative caching, Cache stampede protection, Cache penetration & avalanche demos
+   - Redis String, Hash, List, Set, and Sorted Set demonstrations
+3. **Exactly Four Business API Endpoints**
+   - `GET /api/resources/{id}`
+   - `PUT /api/resources/{id}`
+   - `DELETE /api/cache/{id}`
+   - `POST /api/demo/scenarios/{scenario}`
+4. **Resilience, Security & Monitoring**
+   - Timeout, retry, circuit breaker, fail-open/fail-closed policies
+   - JWT, API Key, Tenant identification, Trusted Proxy config, TLS, Key Vault, Managed Identity
+   - Azure Application Insights & structured telemetry
+5. **Testing & Load Testing**
+   - xUnit unit, integration, and concurrency tests + k6 load tests
+
+---
+
+## Local Development
+
+### Prerequisites
+
+- [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) (or newer SDK targeting `net8.0`)
+- Local Redis server (default `localhost:6379`) — optional for booting the initial infrastructure
+
+### Build & Run
+
+```bash
+dotnet restore
+dotnet build
+dotnet run --project src/AegisRate.Api
+```
+
+Once running in `Development`, open Swagger UI at:
+
+- `http://localhost:5180/swagger` (or the URL printed in the console output)
+
+### Configuration
+
+Redis settings are configured under the `Redis` section in `src/AegisRate.Api/appsettings.json` and `src/AegisRate.Api/appsettings.Development.json`.
+
+> **Security:** Never commit secrets, passwords, or Azure Redis access keys to source control. Use User Secrets (`dotnet user-secrets`) locally and Azure Key Vault / Managed Identity in production.
+
+---
+
+## Documentation
+
+- [Architecture & Initial Setup Notes](docs/ARCHITECTURE.md)
+
+---
+
+## Git Commit History & Progress
+
+| Phase | Description | Status |
+|-------|-------------|--------|
+| 1 | Initial infrastructure & Clean Architecture setup | Completed |
+| 2 | Sliding Window Counter & Redis Lua scripts | Planned |
+| 3 | Distributed rate limiting middleware & strategies | Planned |
+| 4 | Distributed caching patterns & origin provider | Planned |
+| 5 | Four business API endpoints & Swagger docs | Planned |
+| 6 | Redis failure handling & resilience | Planned |
+| 7 | Tests (xUnit + concurrency + k6) | Planned |
+| 8 | Azure deployment, Key Vault, App Insights & docs | Planned |

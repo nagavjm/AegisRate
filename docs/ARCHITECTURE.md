@@ -90,6 +90,15 @@ Exactly four business endpoints are exposed across three thin controllers:
 
 Swagger/OpenAPI documents XML comments, request/response DTOs, status codes, `ApiKey` (`X-Api-Key`) and `Bearer` (JWT) security schemes, and `RateLimit-*` / `Retry-After` response headers via `RateLimitHeadersOperationFilter`.
 
+## Phase 6: Redis Failure Handling & Resilience
+
+- **Resilience Policy (`RedisResiliencePolicy`):** Wraps Redis rate limiting and caching calls with:
+  - Per-attempt timeout (`OperationTimeoutMs`) using linked `CancellationTokenSource`.
+  - Bounded exponential-backoff retries (`MaxRetryAttempts`, `RetryBaseDelayMs`) — never infinite.
+  - Thread-safe circuit breaker (`Closed` → `Open` → `HalfOpen`) tripping after `CircuitBreakerFailureThreshold` failures and fast-failing with `RedisCircuitOpenException` for `CircuitBreakerBreakDurationSeconds`.
+  - Immediate propagation of caller-initiated `CancellationToken` cancellations without tripping the breaker.
+- **Graceful Degradation:** When `EnableCacheGracefulDegradation = true`, cache reads fall back directly to `IOriginResourceProvider`, write-through persists to origin and logs the cache failure, and invalidations return `false`. Rate limiting honors configured `FailOpen` or `FailClosed` (`503`).
+
 ## Planned Architecture (Subsequent Phases)
 
 In upcoming phases, the following components will be added incrementally with dedicated Git commits:

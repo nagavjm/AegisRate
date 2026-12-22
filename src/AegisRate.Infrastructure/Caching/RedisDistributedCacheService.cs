@@ -5,6 +5,7 @@ using AegisRate.Application.Options;
 using AegisRate.Domain.Caching;
 using AegisRate.Infrastructure.Options;
 using AegisRate.Infrastructure.Redis;
+using AegisRate.Infrastructure.Resilience;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using StackExchange.Redis;
@@ -34,8 +35,10 @@ public sealed class RedisDistributedCacheService : IDistributedCacheService
 
     private readonly IRedisConnectionProvider _redisConnectionProvider;
     private readonly IOriginResourceProvider _originProvider;
+    private readonly IRedisResiliencePolicy _resiliencePolicy;
     private readonly RedisOptions _redisOptions;
     private readonly CachingOptions _cachingOptions;
+    private readonly ResilienceOptions _resilienceOptions;
     private readonly ILogger<RedisDistributedCacheService> _logger;
 
     /// <summary>
@@ -44,14 +47,18 @@ public sealed class RedisDistributedCacheService : IDistributedCacheService
     public RedisDistributedCacheService(
         IRedisConnectionProvider redisConnectionProvider,
         IOriginResourceProvider originProvider,
+        IRedisResiliencePolicy resiliencePolicy,
         IOptions<RedisOptions> redisOptions,
         IOptions<CachingOptions> cachingOptions,
+        IOptions<ResilienceOptions> resilienceOptions,
         ILogger<RedisDistributedCacheService> logger)
     {
         _redisConnectionProvider = redisConnectionProvider;
         _originProvider = originProvider;
+        _resiliencePolicy = resiliencePolicy;
         _redisOptions = redisOptions.Value;
         _cachingOptions = cachingOptions.Value;
+        _resilienceOptions = resilienceOptions.Value;
         _logger = logger;
     }
 
@@ -67,65 +74,85 @@ public sealed class RedisDistributedCacheService : IDistributedCacheService
 
         var stopwatch = Stopwatch.StartNew();
         var cacheKey = BuildResourceKey(_redisOptions.KeyPrefix, id);
-        var db = _redisConnectionProvider.GetDatabase();
 
-        var cached = await TryReadCacheAsync(db, cacheKey, stopwatch).ConfigureAwait(false);
-        if (cached is not null)
+        try
         {
-            return cached;
-        }
-
-        if (!enableStampedeProtection)
-        {
-            return await LoadAndPopulateAsync(db, id, cacheKey, enableNegativeCaching, stopwatch, cancellationToken)
-                .ConfigureAwait(false);
-        }
-
-        var lockKey = $"{cacheKey}:lock";
-        var lockToken = Guid.NewGuid().ToString("N");
-        var lockTtl = TimeSpan.FromSeconds(Math.Max(1, _cachingOptions.StampedeLockTtlSeconds));
-
-        for (var attempt = 0; attempt <= _cachingOptions.StampedeMaxRetries; attempt++)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-
-            var acquired = await db.StringSetAsync(lockKey, lockToken, lockTtl, When.NotExists).ConfigureAwait(false);
-            if (acquired)
-            {
-                try
+            return await _resiliencePolicy.ExecuteAsync(
+                "cache-aside-read",
+                async ct =>
                 {
-                    // Double-check cache after acquiring the lock to avoid redundant origin work.
-                    var rechecked = await TryReadCacheAsync(db, cacheKey, stopwatch).ConfigureAwait(false);
-                    if (rechecked is not null)
+                    var db = _redisConnectionProvider.GetDatabase();
+
+                    var cached = await TryReadCacheAsync(db, cacheKey, stopwatch).ConfigureAwait(false);
+                    if (cached is not null)
                     {
-                        return rechecked;
+                        return cached;
                     }
 
-                    return await LoadAndPopulateAsync(db, id, cacheKey, enableNegativeCaching, stopwatch, cancellationToken)
+                    if (!enableStampedeProtection)
+                    {
+                        return await LoadAndPopulateAsync(db, id, cacheKey, enableNegativeCaching, stopwatch, ct)
+                            .ConfigureAwait(false);
+                    }
+
+                    var lockKey = $"{cacheKey}:lock";
+                    var lockToken = Guid.NewGuid().ToString("N");
+                    var lockTtl = TimeSpan.FromSeconds(Math.Max(1, _cachingOptions.StampedeLockTtlSeconds));
+
+                    for (var attempt = 0; attempt <= _cachingOptions.StampedeMaxRetries; attempt++)
+                    {
+                        ct.ThrowIfCancellationRequested();
+
+                        var acquired = await db.StringSetAsync(lockKey, lockToken, lockTtl, When.NotExists).ConfigureAwait(false);
+                        if (acquired)
+                        {
+                            try
+                            {
+                                var rechecked = await TryReadCacheAsync(db, cacheKey, stopwatch).ConfigureAwait(false);
+                                if (rechecked is not null)
+                                {
+                                    return rechecked;
+                                }
+
+                                return await LoadAndPopulateAsync(db, id, cacheKey, enableNegativeCaching, stopwatch, ct)
+                                    .ConfigureAwait(false);
+                            }
+                            finally
+                            {
+                                await db.ScriptEvaluateAsync(
+                                    ReleaseLockLuaScript,
+                                    keys: [lockKey],
+                                    values: [lockToken]).ConfigureAwait(false);
+                            }
+                        }
+
+                        await Task.Delay(Math.Max(10, _cachingOptions.StampedeLockWaitMs), ct).ConfigureAwait(false);
+
+                        var waitedRead = await TryReadCacheAsync(db, cacheKey, stopwatch).ConfigureAwait(false);
+                        if (waitedRead is not null)
+                        {
+                            return waitedRead;
+                        }
+                    }
+
+                    _logger.LogWarning("Cache stampede lock wait exhausted for key {CacheKey}; falling back to origin.", cacheKey);
+                    return await LoadAndPopulateAsync(db, id, cacheKey, enableNegativeCaching, stopwatch, ct)
                         .ConfigureAwait(false);
-                }
-                finally
-                {
-                    await db.ScriptEvaluateAsync(
-                        ReleaseLockLuaScript,
-                        keys: [lockKey],
-                        values: [lockToken]).ConfigureAwait(false);
-                }
-            }
-
-            await Task.Delay(Math.Max(10, _cachingOptions.StampedeLockWaitMs), cancellationToken).ConfigureAwait(false);
-
-            var waitedRead = await TryReadCacheAsync(db, cacheKey, stopwatch).ConfigureAwait(false);
-            if (waitedRead is not null)
-            {
-                return waitedRead;
-            }
+                },
+                cancellationToken).ConfigureAwait(false);
         }
-
-        // Fallback to origin if lock wait budget is exhausted.
-        _logger.LogWarning("Cache stampede lock wait exhausted for key {CacheKey}; falling back to origin.", cacheKey);
-        return await LoadAndPopulateAsync(db, id, cacheKey, enableNegativeCaching, stopwatch, cancellationToken)
-            .ConfigureAwait(false);
+        catch (Exception ex) when (_resilienceOptions.EnableCacheGracefulDegradation && ex is RedisException or TimeoutException)
+        {
+            _logger.LogWarning(ex, "Redis unavailable for key {CacheKey}; gracefully degrading to origin provider.", cacheKey);
+            var fallback = await _originProvider.GetAsync(id, cancellationToken).ConfigureAwait(false);
+            stopwatch.Stop();
+            return new CacheReadResult<ResourceItem>(
+                fallback,
+                fallback is null ? CacheLookupOutcome.NotFound : CacheLookupOutcome.Miss,
+                cacheKey,
+                null,
+                stopwatch.Elapsed.TotalMilliseconds);
+        }
     }
 
     /// <inheritdoc />
@@ -147,12 +174,21 @@ public sealed class RedisDistributedCacheService : IDistributedCacheService
             TimeSpan.FromSeconds(Math.Max(1, _cachingOptions.DefaultTtlSeconds)),
             TimeSpan.FromSeconds(Math.Max(0, _cachingOptions.MaxJitterSeconds)));
 
-        var db = _redisConnectionProvider.GetDatabase();
-        var json = JsonSerializer.Serialize(updated, JsonOptions);
-        await db.StringSetAsync(cacheKey, json, ttl).ConfigureAwait(false);
+        try
+        {
+            var json = JsonSerializer.Serialize(updated, JsonOptions);
+            await _resiliencePolicy.ExecuteAsync(
+                "cache-write-through",
+                _ => _redisConnectionProvider.GetDatabase().StringSetAsync(cacheKey, json, ttl),
+                cancellationToken).ConfigureAwait(false);
 
-        _logger.LogDebug("Write-through updated origin and Redis key {CacheKey} (Version={Version}, TtlSeconds={TtlSeconds:F1}).",
-            cacheKey, updated.Version, ttl.TotalSeconds);
+            _logger.LogDebug("Write-through updated origin and Redis key {CacheKey} (Version={Version}, TtlSeconds={TtlSeconds:F1}).",
+                cacheKey, updated.Version, ttl.TotalSeconds);
+        }
+        catch (Exception ex) when (_resilienceOptions.EnableCacheGracefulDegradation && ex is RedisException or TimeoutException)
+        {
+            _logger.LogWarning(ex, "Origin updated for {ResourceId}, but Redis write-through failed; continuing with graceful degradation.", id);
+        }
 
         return updated;
     }
@@ -164,11 +200,21 @@ public sealed class RedisDistributedCacheService : IDistributedCacheService
         cancellationToken.ThrowIfCancellationRequested();
 
         var cacheKey = BuildResourceKey(_redisOptions.KeyPrefix, id);
-        var db = _redisConnectionProvider.GetDatabase();
-        var deleted = await db.KeyDeleteAsync(cacheKey).ConfigureAwait(false);
+        try
+        {
+            var deleted = await _resiliencePolicy.ExecuteAsync(
+                "cache-invalidate",
+                _ => _redisConnectionProvider.GetDatabase().KeyDeleteAsync(cacheKey),
+                cancellationToken).ConfigureAwait(false);
 
-        _logger.LogDebug("Targeted cache invalidation for key {CacheKey} (Deleted={Deleted}).", cacheKey, deleted);
-        return deleted;
+            _logger.LogDebug("Targeted cache invalidation for key {CacheKey} (Deleted={Deleted}).", cacheKey, deleted);
+            return deleted;
+        }
+        catch (Exception ex) when (_resilienceOptions.EnableCacheGracefulDegradation && ex is RedisException or TimeoutException)
+        {
+            _logger.LogWarning(ex, "Redis unavailable during invalidation of {CacheKey}; returning false (graceful degradation).", cacheKey);
+            return false;
+        }
     }
 
     /// <summary>

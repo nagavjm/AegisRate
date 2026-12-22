@@ -4,6 +4,7 @@ using AegisRate.Infrastructure.Caching;
 using AegisRate.Infrastructure.Options;
 using AegisRate.Infrastructure.RateLimiting;
 using AegisRate.Infrastructure.Redis;
+using AegisRate.Infrastructure.Resilience;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -34,7 +35,12 @@ public static class DependencyInjection
             .AddOptions<CachingOptions>()
             .Bind(configuration.GetSection(CachingOptions.SectionName));
 
+        services
+            .AddOptions<ResilienceOptions>()
+            .Bind(configuration.GetSection(ResilienceOptions.SectionName));
+
         services.AddSingleton(TimeProvider.System);
+        services.AddSingleton<IRedisResiliencePolicy, RedisResiliencePolicy>();
         services.AddSingleton<IRedisConnectionProvider, RedisConnectionProvider>();
         services.AddSingleton<IRedisConnectivityChecker>(sp => sp.GetRequiredService<IRedisConnectionProvider>());
         services.AddSingleton<ISlidingWindowRateLimiter, RedisSlidingWindowRateLimiter>();

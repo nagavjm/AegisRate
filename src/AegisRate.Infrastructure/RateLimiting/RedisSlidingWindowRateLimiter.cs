@@ -3,6 +3,7 @@ using AegisRate.Application.Abstractions;
 using AegisRate.Domain.RateLimiting;
 using AegisRate.Infrastructure.Options;
 using AegisRate.Infrastructure.Redis;
+using AegisRate.Infrastructure.Resilience;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using StackExchange.Redis;
@@ -17,6 +18,7 @@ public sealed class RedisSlidingWindowRateLimiter : ISlidingWindowRateLimiter
     private static readonly TimeSpan TtlBuffer = TimeSpan.FromSeconds(5);
 
     private readonly IRedisConnectionProvider _redisConnectionProvider;
+    private readonly IRedisResiliencePolicy _resiliencePolicy;
     private readonly RedisOptions _redisOptions;
     private readonly TimeProvider _timeProvider;
     private readonly ILogger<RedisSlidingWindowRateLimiter> _logger;
@@ -27,11 +29,13 @@ public sealed class RedisSlidingWindowRateLimiter : ISlidingWindowRateLimiter
     /// </summary>
     public RedisSlidingWindowRateLimiter(
         IRedisConnectionProvider redisConnectionProvider,
+        IRedisResiliencePolicy resiliencePolicy,
         IOptions<RedisOptions> redisOptions,
         TimeProvider timeProvider,
         ILogger<RedisSlidingWindowRateLimiter> logger)
     {
         _redisConnectionProvider = redisConnectionProvider;
+        _resiliencePolicy = resiliencePolicy;
         _redisOptions = redisOptions.Value;
         _timeProvider = timeProvider;
         _logger = logger;
@@ -62,11 +66,17 @@ public sealed class RedisSlidingWindowRateLimiter : ISlidingWindowRateLimiter
 
         var ttlMs = (windowMs * 2) + (long)TtlBuffer.TotalMilliseconds;
 
-        var database = _redisConnectionProvider.GetDatabase();
-        var result = await database.ScriptEvaluateAsync(
-            _luaScript,
-            keys: new RedisKey[] { currentKey, previousKey },
-            values: new RedisValue[] { rule.Limit, windowMs, elapsedMs, ttlMs })
+        var result = await _resiliencePolicy.ExecuteAsync(
+            "sliding-window-evaluate",
+            _ =>
+            {
+                var database = _redisConnectionProvider.GetDatabase();
+                return database.ScriptEvaluateAsync(
+                    _luaScript,
+                    keys: new RedisKey[] { currentKey, previousKey },
+                    values: new RedisValue[] { rule.Limit, windowMs, elapsedMs, ttlMs });
+            },
+            cancellationToken)
             .ConfigureAwait(false);
 
         var decision = ParseDecision(result, rule.Limit, resetAtUtc);
